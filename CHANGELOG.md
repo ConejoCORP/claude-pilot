@@ -3,6 +3,12 @@
 Chaque version publiée avec `uv run python release.py X.Y.Z` reprend la section correspondante :
 c'est ce texte que Claude Pilot affiche quand il propose la mise à jour.
 
+## 1.0.11
+
+- **Pause dans la dictée** : passe la souris sur la barre de dictée, un bouton Pause apparaît à côté de Stop. En
+  pause, le micro n'écoute plus rien et la phrase commencée s'écrit tout de suite. Le bouton lecture reste affiché
+  pour reprendre, et la pause ne compte pas dans les 20 secondes de silence qui arrêtent la dictée.
+
 ## 1.0.10
 
 - **Barre de dictée déplaçable** : glisse-la où tu veux, elle revient au même endroit aux prochaines dictées

@@ -26,7 +26,7 @@ from PySide6.QtCore import QObject, QPoint, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QFontMetrics, QGuiApplication, QIcon, QPainter, QPen
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (
-    QApplication, QHBoxLayout, QLabel, QMenu, QSystemTrayIcon, QToolButton, QVBoxLayout, QWidget,
+    QApplication, QHBoxLayout, QLabel, QMenu, QSizePolicy, QSystemTrayIcon, QToolButton, QVBoxLayout, QWidget,
 )
 
 from . import installinfo, sounds, winapi
@@ -152,6 +152,7 @@ class DictationPill(QWidget):
     là où était le curseur, même pendant qu'on la déplace."""
 
     stop_clicked = Signal()
+    pause_clicked = Signal()
 
     def __init__(self, spot_file: Path = SPOT_FILE):
         super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool
@@ -165,12 +166,16 @@ class DictationPill(QWidget):
         self.spot = self._read_spot()  # (x, y) entre 0 et 1 ; None : en bas, au milieu
         self._drag: QPoint | None = None
         self._drag_from = QPoint()
+        self.pausable = False  # pendant l'écoute seulement
+        self.paused = False
+        self._hover = False
+        self.detail_text = ""
         row = QHBoxLayout(self)
         row.setContentsMargins(18, 10, 10, 10)
         row.setSpacing(12)
-        mic = QLabel()
-        mic.setPixmap(glyph_icon("mic", color="#f87171", size=22).pixmap(22, 22))
-        row.addWidget(mic)
+        self.mic = QLabel()
+        self.mic.setPixmap(glyph_icon("mic", color="#f87171", size=22).pixmap(22, 22))
+        row.addWidget(self.mic)
         self.level = LevelMeter(horizontal=False, length=30, thickness=5)
         row.addWidget(self.level)
         texts = QVBoxLayout()
@@ -179,25 +184,70 @@ class DictationPill(QWidget):
         self.title.setStyleSheet('color: #f4f4f5; font-family: "Segoe UI"; font-size: 10.5pt; font-weight: 600;')
         self.detail = QLabel()
         self.detail.setStyleSheet('color: #a1a1aa; font-family: "Segoe UI"; font-size: 9pt;')
-        texts.addWidget(self.title)
-        texts.addWidget(self.detail)
+        for label in (self.title, self.detail):  # un texte trop long est coupé, jamais la barre déformée
+            label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            texts.addWidget(label)
         row.addLayout(texts, 1)
-        stop = QToolButton()
-        stop.setIcon(glyph_icon("stop", color="#e8e8ea", size=18))
-        stop.setToolTip("Arrêter la dictée")
-        stop.setCursor(Qt.CursorShape.ArrowCursor)
-        stop.setStyleSheet("QToolButton { background: #27272a; border: none; border-radius: 16px; padding: 7px; }"
-                           "QToolButton:hover { background: #3f3f46; }")
-        stop.clicked.connect(self.stop_clicked.emit)
-        row.addWidget(stop)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(6)
+        self.pause_btn = self._round_button("pause", "Mettre en pause", self.pause_clicked)
+        policy = self.pause_btn.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)  # sa place est gardée : rien ne bouge quand il apparaît au survol
+        self.pause_btn.setSizePolicy(policy)
+        self.pause_btn.hide()
+        buttons.addWidget(self.pause_btn)
+        buttons.addWidget(self._round_button("stop", "Arrêter la dictée", self.stop_clicked))
+        row.addLayout(buttons)
+
+    @staticmethod
+    def _round_button(icon: str, tip: str, signal) -> QToolButton:
+        button = QToolButton()
+        button.setIcon(glyph_icon(icon, color="#e8e8ea", size=18))
+        button.setToolTip(tip)
+        button.setCursor(Qt.CursorShape.ArrowCursor)
+        button.setStyleSheet("QToolButton { background: #27272a; border: none; border-radius: 16px; padding: 7px; }"
+                             "QToolButton:hover { background: #3f3f46; }")
+        button.clicked.connect(signal.emit)
+        return button
 
     def set_text(self, title: str, detail: str = "") -> None:
-        self.title.setText(title)
+        width = self.width() - 200
+        self.title.setText(QFontMetrics(self.title.font()).elidedText(title, Qt.TextElideMode.ElideRight, width))
         self.set_detail(detail)
 
     def set_detail(self, detail: str) -> None:
-        width = self.width() - 150
+        self.detail_text = detail
+        width = self.width() - 200
         self.detail.setText(QFontMetrics(self.detail.font()).elidedText(detail, Qt.TextElideMode.ElideLeft, width))
+
+    # --- pause : bouton au survol, « Reprendre » reste affiché tant que la dictée est en pause
+    def set_pausable(self, pausable: bool) -> None:
+        self.pausable = pausable
+        if not pausable:
+            self.set_paused(False)
+        self._update_pause()
+
+    def set_paused(self, paused: bool) -> None:
+        self.paused = paused
+        self.pause_btn.setIcon(glyph_icon("play" if paused else "pause", color="#e8e8ea", size=18))
+        self.pause_btn.setToolTip("Reprendre la dictée" if paused else "Mettre en pause")
+        self.mic.setPixmap(glyph_icon("mic", color="#71717a" if paused else "#f87171", size=22).pixmap(22, 22))
+        if paused:
+            self.level.set_db(-90.0)
+        self._update_pause()
+
+    def _update_pause(self) -> None:
+        self.pause_btn.setVisible(self.pausable and (self.paused or self._hover))
+
+    def enterEvent(self, event) -> None:
+        super().enterEvent(event)
+        self._hover = True
+        self._update_pause()
+
+    def leaveEvent(self, event) -> None:
+        super().leaveEvent(event)
+        self._hover = False
+        self._update_pause()
 
     def show_bar(self) -> None:
         if not self.isVisible():  # déjà affichée : elle reste où elle est
@@ -285,6 +335,7 @@ class Dictation(QObject):
         self.engine_message.connect(self._on_engine)
         self.pill = DictationPill()
         self.pill.stop_clicked.connect(self.stop)
+        self.pill.pause_clicked.connect(self.toggle_pause)
         self.recorder: Recorder | None = None
         self.flushing = False
         self.pending = 0  # phrases envoyées au moteur, pas encore écrites
@@ -361,8 +412,8 @@ class Dictation(QObject):
         self.recorder, self.typed, self.unwritten = recorder, 0, []
         self.started = self.last_voice = time.monotonic()
         self.loudest = -120.0
-        self.pill.set_text("Je t'écoute…" if self.engine.ready else "Je t'écoute… (le moteur se prépare)",
-                           "Parle : chaque phrase s'écrit là où est ton curseur.")
+        self.pill.set_text(self._listening_title(), "Parle : chaque phrase s'écrit là où est ton curseur.")
+        self.pill.set_pausable(True)
         self.pill.show_bar()
         self.ticker.start()
         self._sound("start")
@@ -373,7 +424,8 @@ class Dictation(QObject):
             return
         self.ticker.stop()
         self.flushing = True
-        self.pill.set_text("Fin de la dictée…", self.pill.detail.text())
+        self.pill.set_pausable(False)
+        self.pill.set_text("Fin de la dictée…", self.pill.detail_text)
         self._sound("stop")
 
         def work():
@@ -383,6 +435,26 @@ class Dictation(QObject):
                 self.flushed.emit()
 
         threading.Thread(target=work, name="dictee-arret", daemon=True).start()
+
+    def toggle_pause(self) -> None:
+        """En pause, le micro n'écoute plus rien ; la phrase commencée part tout de suite au moteur."""
+        recorder = self.recorder
+        if recorder is None:
+            return
+        if recorder.paused:
+            recorder.resume()
+            self.last_voice = time.monotonic()  # les 20 secondes de silence repartent de la reprise
+            self.pill.set_paused(False)
+            self.pill.set_text(self._listening_title(), self.pill.detail_text)
+            self._sound("resume")
+        else:
+            recorder.pause()
+            self.pill.set_paused(True)
+            self.pill.set_text("En pause", "Micro coupé : lecture pour reprendre.")
+            self._sound("pause")
+
+    def _listening_title(self) -> str:
+        return "Je t'écoute…" if self.engine.ready else "Je t'écoute… (le moteur se prépare)"
 
     def _on_audio(self, recorder: Recorder, vad: StreamingVAD, pcm: np.ndarray, start: int) -> None:
         for s, e in vad.feed(pcm, start):
@@ -399,6 +471,9 @@ class Dictation(QObject):
         recorder = self.recorder
         if recorder is None:
             return
+        if recorder.paused:  # ni silence qui arrête la dictée, ni alerte de micro muet
+            self.last_voice = time.monotonic()
+            return
         self.pill.level.set_db(recorder.level_db)
         self.loudest = max(self.loudest, recorder.level_db)
         now = time.monotonic()
@@ -410,8 +485,8 @@ class Dictation(QObject):
     def _on_engine(self, message: dict, proc) -> None:
         current = proc is self.engine.proc
         if "ready" in message:
-            if current and self.recorder is not None:
-                self.pill.set_text("Je t'écoute…", self.pill.detail.text())
+            if current and self.recorder is not None and not self.recorder.paused:
+                self.pill.set_text("Je t'écoute…", self.pill.detail_text)
         elif "text" in message:
             with self._lock:
                 self.pending = max(0, self.pending - 1)
@@ -454,6 +529,7 @@ class Dictation(QObject):
         if recorder is not None:
             self.ticker.stop()
             threading.Thread(target=recorder.stop, daemon=True).start()
+        self.pill.set_pausable(False)
         self.pill.set_text(title, detail)
         self.pill.show_bar()
         self._sound("error")

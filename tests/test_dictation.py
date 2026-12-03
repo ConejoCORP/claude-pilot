@@ -123,3 +123,43 @@ def test_barre_de_dictee_deplacable(tmp_path, monkeypatch):
     assert pill.spot is None and not spot.exists()
     assert pill.pos() == QPoint(area.x() + (area.width() - pill.width()) // 2, area.bottom() - pill.height() - 28)
     pill.hide()
+
+
+def test_pause_au_survol_de_la_barre(tmp_path):
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QEvent, QPointF
+    from PySide6.QtGui import QEnterEvent
+    from PySide6.QtWidgets import QApplication
+
+    from claudepilot import dictation
+
+    QApplication.instance() or QApplication([])
+    pill = dictation.DictationPill(tmp_path / "pos.json")
+    clicked = []
+    pill.pause_clicked.connect(lambda: clicked.append(True))
+    enter = QEnterEvent(QPointF(10, 10), QPointF(10, 10), QPointF(10, 10))
+    leave = QEvent(QEvent.Type.Leave)
+
+    pill.enterEvent(enter)
+    assert pill.pause_btn.isHidden()  # hors écoute (fin de dictée, message d'erreur) : pas de pause
+    pill.leaveEvent(leave)
+    pill.set_pausable(True)
+    assert pill.pause_btn.isHidden()  # caché tant qu'on ne survole pas
+    pill.enterEvent(enter)
+    assert not pill.pause_btn.isHidden()
+    pill.pause_btn.click()
+    assert clicked == [True]
+    pill.set_paused(True)
+    pill.leaveEvent(leave)
+    assert not pill.pause_btn.isHidden()  # en pause, « Reprendre » reste affiché
+    assert pill.pause_btn.toolTip() == "Reprendre la dictée"
+    pill.set_paused(False)
+    assert pill.pause_btn.isHidden()
+    pill.set_paused(True)
+    pill.set_pausable(False)  # dictée arrêtée pendant la pause
+    assert pill.pause_btn.isHidden() and not pill.paused
+
+    width = pill.width()  # un texte très long ne déforme pas la barre
+    pill.set_text("Impossible d'écrire dans cette fenêtre, vraiment très très longue", "mot " * 200)
+    assert pill.width() == width and pill.title.text().endswith("…") and pill.detail.text().startswith("…")
