@@ -68,6 +68,7 @@ QDialog { background: #18181b; }
 QLineEdit, QPlainTextEdit, QSpinBox, QDoubleSpinBox { background: #232327; border: 1px solid #2f2f35; border-radius: 6px;
                                                       padding: 5px 8px; selection-background-color: #1d4ed8; }
 QLineEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: #2563eb; }
+QLineEdit:disabled { color: #5c5c63; background: #1b1b1f; border-color: #26262b; }
 QSlider::groove:horizontal { height: 4px; background: #3f3f46; border-radius: 2px; }
 QSlider::sub-page:horizontal { background: #2563eb; border-radius: 2px; }
 QSlider::handle:horizontal { width: 14px; margin: -5px 0; border-radius: 7px; background: #e8e8ea; }
@@ -82,11 +83,10 @@ WELCOME = """
 <h2 style="color:#f4f4f5;">Prêt pour un retour vocal</h2>
 <p style="color:#a1a1aa;">Montre ton écran en parlant, comme en partage d'écran : Claude Code reçoit ta voix transcrite
 et chaque capture à l'instant exact où tu l'as prise.</p>
-<p><b>1.</b> Clique sur <b>Démarrer un retour</b>, en haut à gauche, ou appuie sur <b>{record}</b>, même depuis une
-autre appli.</p>
-<p><b>2.</b> Parle normalement. Pour capturer l'écran où est ta souris : <b>{capture}</b>, le bouton <b>Capturer</b>,
+<p><b>1.</b> Clique sur <b>Démarrer un retour</b>, en haut à gauche{record_start}.</p>
+<p><b>2.</b> Parle normalement. Pour capturer l'écran où est ta souris : {capture}le bouton <b>Capturer</b>,
 ou dis « capture », « regarde », « tu vois » ou « ici ».</p>
-<p><b>3.</b> Termine avec <b>{record}</b> : le message pour Claude Code est copié. Colle-le avec <b>Ctrl+V</b>.</p>
+<p><b>3.</b> Termine avec {record_stop} : le message pour Claude Code est copié. Colle-le avec <b>Ctrl+V</b>.</p>
 <p style="color:#71717a;">Commandes vocales : « retire la capture », « point suivant ». Clique sur une capture pour la voir
 en grand.</p>
 <p style="color:#71717a;">Déjà enregistré ? <b>Importe un audio ou une vidéo</b> (ou glisse-le sur la fenêtre) : il est
@@ -387,8 +387,8 @@ class MainWindow(QMainWindow):
 
     def set_mode(self, mode: str, cfg: Config) -> None:
         """idle, recording, paused, finishing ou busy (comparaison, retranscription…)."""
-        record = winapi.display_hotkey(cfg.hotkey_record)
-        capture = winapi.display_hotkey(cfg.hotkey_capture)
+        record = winapi.display_hotkey(cfg.active_hotkey("record"))  # vide si le raccourci est désactivé
+        capture = winapi.display_hotkey(cfg.active_hotkey("capture"))
         live = mode in ("recording", "paused")
         self.record_btn.setProperty("recording", live)
         self.record_btn.style().unpolish(self.record_btn)
@@ -396,21 +396,22 @@ class MainWindow(QMainWindow):
         self.record_btn.setEnabled(mode in ("idle", "recording", "paused"))
         if live:
             self.record_btn.setText("■   Terminer le retour")
-            self.record_hint.setText(f"ou {record}")
-            self.hint.setText(
-                f"{record} pour terminer · {capture}, le bouton Capturer, « capture », « regarde », « ici »… : écran "
-                "sous ta souris · « retire la capture », « point suivant »"
-            )
+            self.record_hint.setText(f"ou {record}" if record else "")
+            ways = ", ".join(w for w in (capture, "le bouton Capturer", "« capture », « regarde », « ici »…") if w)
+            hint = " · ".join(h for h in (f"{record} pour terminer" if record else "", f"{ways} : écran sous ta souris",
+                                          "« retire la capture », « point suivant »") if h)
+            self.hint.setText(hint[0].upper() + hint[1:])
         elif mode == "finishing":
             self.record_btn.setText("Préparation du retour…")
             self.record_hint.setText("encore une seconde")
             self.hint.setText("Transcription des dernières phrases : le retour se prépare.")
         else:
             self.record_btn.setText("●   Démarrer un retour")
-            self.record_hint.setText(f"ou {record} depuis n'importe où")
+            self.record_hint.setText(f"ou {record} depuis n'importe où" if record else "")
         self.card.setVisible(live or mode == "finishing")
         self.capture_btn.setVisible(live)
-        self.capture_btn.setToolTip(f"Capturer l'écran sous la souris ({capture})")
+        self.capture_btn.setToolTip(f"Capturer l'écran sous la souris ({capture})" if capture
+                                    else "Capturer l'écran sous la souris")
         self.pause_btn.setVisible(live)
         self.pause_btn.setText(" Reprendre" if mode == "paused" else " Pause")
         self.pause_btn.setIcon(glyph_icon("play" if mode == "paused" else "pause"))
@@ -481,8 +482,13 @@ class MainWindow(QMainWindow):
     # --- aperçu
     def show_welcome(self, cfg: Config) -> None:
         self._images = []
-        self.preview.setHtml(WELCOME.format(record=winapi.display_hotkey(cfg.hotkey_record),
-                                            capture=winapi.display_hotkey(cfg.hotkey_capture)))
+        record = winapi.display_hotkey(cfg.active_hotkey("record"))
+        capture = winapi.display_hotkey(cfg.active_hotkey("capture"))
+        self.preview.setHtml(WELCOME.format(
+            record_start=f", ou appuie sur <b>{record}</b>, même depuis une autre appli" if record else "",
+            record_stop=f"<b>{record}</b>" if record else "le bouton <b>Terminer le retour</b>",
+            capture=f"<b>{capture}</b>, " if capture else "",
+        ))
 
     def show_busy(self, title: str, text: str) -> None:
         self._images = []

@@ -75,7 +75,9 @@ class Config:
     last_mic: str = ""  # micro du dernier retour où l'on a entendu quelqu'un : repère si Windows en change
     retours_dir: str = str(DEFAULT_RETOURS_DIR)
     hotkey_record: str = "Ctrl+Alt+Space"
+    hotkey_record_on: bool = True  # décoché : la touche reste libre pour les autres applis
     hotkey_capture: str = "F8"
+    hotkey_capture_on: bool = True
     triggers: list[str] = field(default_factory=lambda: list(DEFAULT_TRIGGERS))
     triggers_kept: list[str] = field(default_factory=lambda: list(DEFAULT_KEPT))  # restent dans le texte
     voice_commands: bool = True  # « retire la capture », « point suivant »
@@ -93,6 +95,7 @@ class Config:
     dictation: bool = False  # dictée partout (Maj+Win+H), lancée avec Windows
     dictation_offered: bool = False  # la dictée a déjà été proposée une fois
     hotkey_dictation: str = "Shift+Win+H"
+    hotkey_dictation_on: bool = True  # sans raccourci, la dictée se lance d'un clic sur son icône
     dictation_keep_min: int = 10  # moteur gardé prêt après une dictée ; 0 = toujours prêt
     check_updates: bool = True  # chercher une nouvelle version à chaque lancement
     skipped_version: str = ""  # version que l'utilisateur a choisi d'ignorer
@@ -119,6 +122,10 @@ class Config:
         tmp = CONFIG_PATH.with_suffix(".tmp")
         tmp.write_text(json.dumps(asdict(self), ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(CONFIG_PATH)
+
+    def active_hotkey(self, name: str) -> str:
+        """Le raccourci « record », « capture » ou « dictation » s'il est activé, sinon une chaîne vide."""
+        return getattr(self, f"hotkey_{name}") if getattr(self, f"hotkey_{name}_on") else ""
 
     @property
     def retours_path(self) -> Path:

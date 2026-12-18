@@ -73,9 +73,13 @@ class SettingsDialog(QDialog):
         self._select(self.mic, cfg.microphone)
         form.addRow("Micro", self.mic)
         self.hk_record = self._hotkey_edit(cfg.hotkey_record)
-        form.addRow("Démarrer / terminer", self.hk_record)
+        self.hk_record_on, row = self._hotkey_row(self.hk_record, cfg.hotkey_record_on,
+                                                  "Sans raccourci, démarre et termine avec le bouton de la fenêtre.")
+        form.addRow("Démarrer / terminer", row)
         self.hk_capture = self._hotkey_edit(cfg.hotkey_capture)
-        form.addRow("Capturer (pendant l'enregistrement)", self.hk_capture)
+        self.hk_capture_on, row = self._hotkey_row(self.hk_capture, cfg.hotkey_capture_on,
+                                                   "Sans raccourci, capture avec le bouton ou à la voix.")
+        form.addRow("Capturer (pendant l'enregistrement)", row)
         self.copy_prompt = QCheckBox("Copier le message pour Claude Code dès que le retour est prêt")
         self.copy_prompt.setChecked(cfg.copy_prompt_on_stop)
         form.addRow("À l'arrêt", self.copy_prompt)
@@ -186,7 +190,10 @@ class SettingsDialog(QDialog):
         form.addRow("Dictée", self.dictation)
         self.hk_dictation = self._hotkey_edit(cfg.hotkey_dictation)
         self.hk_dictation.setToolTip("« Meta » est la touche Windows")
-        form.addRow("Raccourci", self.hk_dictation)
+        self.hk_dictation_on, row = self._hotkey_row(
+            self.hk_dictation, cfg.hotkey_dictation_on,
+            "Sans raccourci, lance la dictée d'un clic sur son icône, près de l'horloge.")
+        form.addRow("Raccourci", row)
         self.keep = QComboBox()
         for label, minutes in (("2 minutes", 2), ("10 minutes", 10), ("30 minutes", 30),
                                ("Toujours (réponse immédiate)", 0)):
@@ -260,6 +267,19 @@ class SettingsDialog(QDialog):
         edit.setMaximumSequenceLength(1)
         return edit
 
+    @staticmethod
+    def _hotkey_row(edit: QKeySequenceEdit, on: bool, without: str) -> tuple[QCheckBox, QHBoxLayout]:
+        """Le raccourci et sa case « Activé » : décochée, la touche est rendue aux autres applis."""
+        check = QCheckBox("Activé")
+        check.setChecked(on)
+        check.setToolTip(f"Décoche pour ne plus réserver cette touche. {without}")
+        edit.setEnabled(on)
+        check.toggled.connect(edit.setEnabled)
+        row = QHBoxLayout()
+        row.addWidget(edit, 1)
+        row.addWidget(check)
+        return check, row
+
     def _browse(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, "Dossier des retours", self.retours.text())
         if folder:
@@ -280,6 +300,8 @@ class SettingsDialog(QDialog):
         cfg.device = self.device.currentData()
         cfg.hotkey_record = self._hotkey_text(self.hk_record, cfg.hotkey_record)
         cfg.hotkey_capture = self._hotkey_text(self.hk_capture, cfg.hotkey_capture)
+        cfg.hotkey_record_on = self.hk_record_on.isChecked()
+        cfg.hotkey_capture_on = self.hk_capture_on.isChecked()
         cfg.triggers = [t.strip() for t in self.triggers.text().split(",") if t.strip()]
         cfg.triggers_kept = [t.strip() for t in self.kept.text().split(",") if t.strip()]
         cfg.voice_commands = self.commands.isChecked()
@@ -294,5 +316,6 @@ class SettingsDialog(QDialog):
         cfg.check_updates = self.check_updates.isChecked()
         cfg.dictation = self.dictation.isChecked()
         cfg.hotkey_dictation = self._hotkey_text(self.hk_dictation, cfg.hotkey_dictation)
+        cfg.hotkey_dictation_on = self.hk_dictation_on.isChecked()
         cfg.dictation_keep_min = self.keep.currentData()
         cfg.retours_dir = self.retours.text().strip() or cfg.retours_dir

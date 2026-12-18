@@ -140,7 +140,7 @@ class Controller(QObject):
         self.cfg.retours_path.mkdir(parents=True, exist_ok=True)
         sounds.prepare(self.cfg.sound_volume)
         self.hotkeys.start()
-        ok = self.hotkeys.register("record", self.cfg.hotkey_record)
+        ok = not self.cfg.hotkey_record_on or self.hotkeys.register("record", self.cfg.hotkey_record)
         self.window.init_controls(self.cfg, input_devices(), default_input())
         self.window.set_mode("idle", self.cfg)
         self.refresh_history(select_latest=True)
@@ -350,12 +350,12 @@ class Controller(QObject):
             self._fail(f"Enregistrement impossible : {exc}")
             return
         self.state = "recording"
-        if not self.hotkeys.register("capture", self.cfg.hotkey_capture):
+        if self.cfg.hotkey_capture_on and not self.hotkeys.register("capture", self.cfg.hotkey_capture):
             self.window.notify(f"{winapi.display_hotkey(self.cfg.hotkey_capture)} est déjà pris par une autre appli",
                                error=True)
         self._engine_shown = ""
         self._loudest, self._mic_warned = -120.0, False
-        self.overlay.show_recording(self._engine_label(), self.cfg.hotkey_capture)
+        self.overlay.show_recording(self._engine_label(), self.cfg.active_hotkey("capture"))
         self.window.set_mode("recording", self.cfg)
         self.window.set_actions("busy")
         self.window.clear_live_images()
@@ -377,7 +377,7 @@ class Controller(QObject):
             self.recorder.resume()
             self.state = "recording"
             self.session.log("resume", t=self.recorder.now())
-            self.overlay.show_recording(self._engine_label(), self.cfg.hotkey_capture)
+            self.overlay.show_recording(self._engine_label(), self.cfg.active_hotkey("capture"))
             self.window.set_mode("recording", self.cfg)
             self._sound("resume")
 
@@ -853,15 +853,19 @@ class Controller(QObject):
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        before = (self.cfg.hotkey_record, self.cfg.engine, self.cfg.device, self.cfg.sound_volume)
-        dictation_before = (self.cfg.dictation, self.cfg.hotkey_dictation, self.cfg.dictation_keep_min)
+        before = (self.cfg.active_hotkey("record"), self.cfg.engine, self.cfg.device, self.cfg.sound_volume)
+        dictation_before = (self.cfg.dictation, self.cfg.active_hotkey("dictation"), self.cfg.dictation_keep_min)
         dialog.apply_to(self.cfg)
         self.cfg.save()
         self._apply_dictation(dictation_before)
         if self.cfg.sound_volume != before[3]:
             sounds.prepare(self.cfg.sound_volume)
-        if self.cfg.hotkey_record != before[0] and not self.hotkeys.register("record", self.cfg.hotkey_record):
-            self._fail(f"Le raccourci {winapi.display_hotkey(self.cfg.hotkey_record)} est déjà pris par une autre appli")
+        record = self.cfg.active_hotkey("record")
+        if record != before[0]:
+            if not record:
+                self.hotkeys.unregister("record")  # désactivé : la touche est rendue aux autres applis
+            elif not self.hotkeys.register("record", record):
+                self._fail(f"Le raccourci {winapi.display_hotkey(record)} est déjà pris par une autre appli")
         if self.cfg.device != before[2]:
             self.engines.set_device(self.cfg.device)
         if (self.cfg.engine, self.cfg.device) != before[1:3]:

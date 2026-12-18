@@ -63,6 +63,38 @@ def test_raccourcis():
             parse_hotkey(bad)
 
 
+def test_raccourci_desactive(tmp_path, monkeypatch):
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    from claudepilot.settings_dialog import SettingsDialog
+    from claudepilot.window import MainWindow
+
+    QApplication.instance() or QApplication([])
+    monkeypatch.setattr(config, "CONFIG_PATH", tmp_path / "config.json")
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    cfg = config.Config()
+    assert cfg.active_hotkey("record") == "Ctrl+Alt+Space"  # activés par défaut
+    dialog = SettingsDialog(cfg, [])
+    dialog.hk_record_on.setChecked(False)
+    dialog.hk_dictation_on.setChecked(False)
+    assert not dialog.hk_record.isEnabled() and dialog.hk_capture.isEnabled()
+    dialog.apply_to(cfg)
+    cfg.save()
+    cfg = config.Config.load()
+    assert cfg.active_hotkey("record") == "" and cfg.active_hotkey("dictation") == ""
+    assert cfg.hotkey_record == "Ctrl+Alt+Space"  # la touche est gardée pour le jour où on le réactive
+    assert cfg.active_hotkey("capture") == "F8"
+    window = MainWindow()
+    window.init_controls(cfg, [])
+    window.set_mode("recording", cfg)
+    assert window.record_hint.text() == "" and "Ctrl" not in window.hint.text()
+    assert window.hint.text().startswith("F8, le bouton Capturer")
+    cfg.hotkey_capture_on = False
+    window.set_mode("recording", cfg)
+    assert window.hint.text().startswith("Le bouton Capturer")
+
+
 def test_tous_les_bruitages_sont_propres(tmp_path, monkeypatch):
     monkeypatch.setattr(sounds, "SOUND_DIR", tmp_path)
     for name, (peak_db, _priority) in sounds.SOUNDS.items():

@@ -372,12 +372,14 @@ class Dictation(QObject):
     def reload(self) -> None:
         self.cfg = Config.load()
         sounds.prepare(self.cfg.sound_volume)
-        hotkey = winapi.display_hotkey(self.cfg.hotkey_dictation)
-        if not self.hotkeys.register("dictate", self.cfg.hotkey_dictation):
+        hotkey = winapi.display_hotkey(self.cfg.active_hotkey("dictation"))
+        if not hotkey:
+            self.hotkeys.unregister("dictate")  # désactivé : un clic sur l'icône lance la dictée
+        elif not self.hotkeys.register("dictate", self.cfg.hotkey_dictation):
             self.tray.showMessage("Claude Pilot", f"{hotkey} est déjà pris par une autre appli : change-le dans "
                                                   "Claude Pilot → Réglages → Dictée.")
-        self.dictate_action.setText(f"Dicter ({hotkey})")
-        self.tray.setToolTip(f"Dictée Claude Pilot · {hotkey}")
+        self.dictate_action.setText(f"Dicter ({hotkey})" if hotkey else "Dicter")
+        self.tray.setToolTip(f"Dictée Claude Pilot · {hotkey}" if hotkey else "Dictée Claude Pilot · clic pour dicter")
         if self.cfg.dictation_keep_min == 0:
             self.release_timer.stop()
             self.engine.start()  # toujours prêt

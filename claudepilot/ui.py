@@ -177,7 +177,8 @@ class Overlay(QWidget):
     def show_recording(self, engine_label: str, capture_hotkey: str) -> None:
         self._autohide.stop()
         self._mode("recording")
-        self.btn_capture.setToolTip(f"Capturer l'écran sous la souris ({winapi.display_hotkey(capture_hotkey)})")
+        hotkey = f" ({winapi.display_hotkey(capture_hotkey)})" if capture_hotkey else ""  # vide : désactivé
+        self.btn_capture.setToolTip(f"Capturer l'écran sous la souris{hotkey}")
         self.btn_pause.setIcon(glyph_icon("pause", size=16))
         self.btn_pause.setToolTip("Pause")
         self.engine.setText(engine_label)
