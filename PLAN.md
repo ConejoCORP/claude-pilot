@@ -41,7 +41,7 @@ Faire des retours à Claude Code aussi vite qu'en partage d'écran avec un humai
 - Trois moteurs interchangeables, comparaison et retranscription d'un retour.
 - Export `retour.md` et `dernier_retour.md`, message pour Claude Code copié à l'arrêt, commande `/retour` installable depuis les Réglages.
 - Reprise après plantage.
-- Publication sur GitHub (StundZow/claude-pilot) : installateur qui récupère la dernière version, mises à jour proposées au lancement avec le changelog, désinstallation propre (`release.py X.Y.Z` publie une version).
+- Publication sur GitHub (ConejoCORP/claude-pilot) : installateur qui récupère la dernière version, mises à jour proposées au lancement avec le changelog, désinstallation propre (`release.py X.Y.Z` publie une version).
 - Tests :
   - 21 tests unitaires ;
   - simulation de bout en bout (Parakeet et Whisper) ;

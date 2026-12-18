@@ -2,5 +2,5 @@
 
 APP_NAME = "Claude Pilot"
 APP_VERSION = "1.0.11"
-GITHUB_REPO = "StundZow/claude-pilot"
+GITHUB_REPO = "ConejoCORP/claude-pilot"
 __version__ = APP_VERSION

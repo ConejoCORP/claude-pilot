@@ -169,7 +169,7 @@ def register(install_dir: Path, version: str) -> None:
             "InstallLocation": str(install_dir),
             "DisplayIcon": f"{icon_path(install_dir)},0",
             "UninstallString": f'"{setup}" --uninstall --dir "{install_dir}"',
-            "URLInfoAbout": "https://github.com/StundZow/claude-pilot",
+            "URLInfoAbout": "https://github.com/ConejoCORP/claude-pilot",
         }
         for name, value in values.items():
             winreg.SetValueEx(k, name, 0, winreg.REG_SZ, value)

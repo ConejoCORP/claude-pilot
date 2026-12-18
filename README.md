@@ -6,7 +6,7 @@
 
 Fais tes retours à **Claude Code** en parlant, comme en partage d'écran : ta voix est transcrite et chaque capture d'écran tombe pile au bon moment de la phrase.
 
-[**⬇ Télécharger pour Windows**](https://github.com/StundZow/claude-pilot/releases/latest/download/Claude-Pilot-Setup.exe) · [Releases](https://github.com/StundZow/claude-pilot/releases)
+[**⬇ Télécharger pour Windows**](https://github.com/ConejoCORP/claude-pilot/releases/latest/download/Claude-Pilot-Setup.exe) · [Releases](https://github.com/ConejoCORP/claude-pilot/releases)
 
 <img src="screenshots/01_main.png" width="720" alt="Fenêtre principale">
 
@@ -47,7 +47,7 @@ Parce qu'un chat mélange l'ordre des images, limite leur nombre (20 par message
 
 ## Prise en main
 
-1. [Télécharge `Claude-Pilot-Setup.exe`](https://github.com/StundZow/claude-pilot/releases/latest/download/Claude-Pilot-Setup.exe) et lance-le. Pas besoin d'être administrateur.
+1. [Télécharge `Claude-Pilot-Setup.exe`](https://github.com/ConejoCORP/claude-pilot/releases/latest/download/Claude-Pilot-Setup.exe) et lance-le. Pas besoin d'être administrateur.
 2. Garde ou change le dossier d'installation, coche les raccourcis voulus, puis **Installer**. La première fois, l'installateur télécharge Python, les composants (≈ 2 Go) et le moteur de transcription (2,5 Go) : compte quelques minutes.
 3. Dans Claude Pilot, clique sur **Tester** à côté du micro et parle : la jauge doit bouger. Sinon, choisis un autre micro dans la liste. Si Windows change de micro par défaut (une carte d'acquisition rebranchée…), Claude Pilot te le signale au lancement.
 4. Clique sur **Démarrer un retour**, ou appuie sur `Ctrl+Alt+Espace` depuis n'importe quelle appli. Parle, capture avec `F8` ou en disant « capture », puis termine avec `Ctrl+Alt+Espace`.
