@@ -3,6 +3,13 @@
 Chaque version publiée avec `uv run python release.py X.Y.Z` reprend la section correspondante :
 c'est ce texte que Claude Pilot affiche quand il propose la mise à jour.
 
+## 1.0.12
+
+- **Raccourcis clavier activables ou désactivables** : dans les Réglages, une case « Activé » à côté de chaque
+  raccourci (Démarrer / terminer, Capturer, Dictée). Décochée, la touche n'est plus réservée par Claude Pilot et
+  redevient libre pour tes autres applis. Recoche-la et le même raccourci revient. Sans raccourci, utilise les
+  boutons de la fenêtre, ou un clic sur l'icône de la dictée près de l'horloge.
+
 ## 1.0.11
 
 - **Pause dans la dictée** : passe la souris sur la barre de dictée, un bouton Pause apparaît à côté de Stop. En

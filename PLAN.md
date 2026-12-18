@@ -31,7 +31,7 @@ Faire des retours à Claude Code aussi vite qu'en partage d'écran avec un humai
   - transcription en direct avec miniatures ;
   - choix du moteur et du micro, avec test du micro ;
   - actions : copier, ouvrir, récupérer, supprimer.
-- Réglages en onglets (Général, Captures, Transcription, Sons, Claude Code) ; comparer et retranscrire sont dans l'onglet Transcription.
+- Réglages en onglets (Général, Captures, Transcription, Dictée, Sons, Claude Code) ; comparer et retranscrire sont dans l'onglet Transcription. Chaque raccourci global a sa case « Activé » : décochée, il n'est pas enregistré (RegisterHotKey) et la touche reste libre.
 - Barre flottante pendant l'enregistrement, réglages au thème sombre, bruitages.
 - Captures par raccourci, bouton et voix (« capture », « screen », « regarde » à l'impératif, et « tu vois », « ici » qui ne capturent que si l'écran ou la souris ont bougé), plus les commandes « retire la capture » (annule, supprime, efface…) et « point suivant ».
 - Captures cliquables dans la fenêtre : visionneuse plein écran, flèches pour passer d'une capture à l'autre.
