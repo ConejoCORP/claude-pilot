@@ -20,6 +20,16 @@ def test_frappes_unicode_et_emoji():
     assert winapi.key_events("\n") == [(winapi.VK_RETURN, 0, 0), (winapi.VK_RETURN, 0, winapi.KEYEVENTF_KEYUP)]
 
 
+def test_bloc_notes_insertion_directe(monkeypatch):
+    inserted, sent = [], []
+    monkeypatch.setattr(winapi, "_insert_text", lambda hwnd, text: inserted.append((hwnd, text)) or True)
+    monkeypatch.setattr(winapi.user32, "SendInput", lambda n, _inputs, _size: sent.append(n) or n)
+    monkeypatch.setattr(winapi, "_focused_control", lambda: (42, "RichEditD2DPT"))
+    assert winapi.type_text("été") and inserted == [(42, "été")] and not sent
+    monkeypatch.setattr(winapi, "_focused_control", lambda: (43, "Chrome_WidgetWin_1"))
+    assert winapi.type_text("été") and len(inserted) == 1 and sent == [6]  # ailleurs : le clavier, comme avant
+
+
 class FakeEngine:
     def transcribe(self, audio, offset=0.0, lexicon=None):
         n = len(audio) // 16000

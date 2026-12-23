@@ -64,6 +64,21 @@ class INPUT(ctypes.Structure):
 
 user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
 user32.SendInput.restype = wintypes.UINT
+
+
+class GUITHREADINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("flags", wintypes.DWORD), ("hwndActive", wintypes.HWND),
+                ("hwndFocus", wintypes.HWND), ("hwndCapture", wintypes.HWND), ("hwndMenuOwner", wintypes.HWND),
+                ("hwndMoveSize", wintypes.HWND), ("hwndCaret", wintypes.HWND), ("rcCaret", wintypes.RECT)]
+
+
+user32.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(GUITHREADINFO)]
+user32.GetGUIThreadInfo.restype = wintypes.BOOL
+user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+user32.GetClassNameW.restype = ctypes.c_int
+user32.SendMessageTimeoutW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPCWSTR,
+                                       wintypes.UINT, wintypes.UINT, ctypes.POINTER(ctypes.c_size_t)]
+user32.SendMessageTimeoutW.restype = ctypes.c_ssize_t
 user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
 user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
@@ -77,6 +92,10 @@ WDA_EXCLUDEFROMCAPTURE = 0x11
 INPUT_KEYBOARD, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, VK_RETURN = 1, 0x2, 0x4, 0x0D
 GWL_EXSTYLE, WS_EX_TOPMOST, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE = -20, 0x8, 0x80, 0x08000000
 ERROR_ALREADY_EXISTS = 183
+EM_REPLACESEL, SMTO_ABORTIFHUNG = 0x00C2, 0x2
+# Zone de texte du Bloc-notes de Windows 11 : elle mélange les frappes Unicode rapprochées (« sssss » au lieu de la
+# phrase), et les espacer n'y suffit pas. On y insère le texte directement.
+DIRECT_INSERT_CLASSES = {"RichEditD2DPT"}
 
 _MODIFIERS = {
     "ctrl": MOD_CONTROL, "control": MOD_CONTROL, "alt": MOD_ALT,
@@ -223,12 +242,32 @@ def key_events(text: str) -> list[tuple[int, int, int]]:
     return events
 
 
+def _focused_control() -> tuple[int, str]:
+    """Contrôle qui a le clavier dans la fenêtre active, et sa classe. (0, "") si Windows ne le dit pas."""
+    info = GUITHREADINFO(cbSize=ctypes.sizeof(GUITHREADINFO))
+    if not user32.GetGUIThreadInfo(0, ctypes.byref(info)) or not info.hwndFocus:
+        return 0, ""
+    name = ctypes.create_unicode_buffer(256)
+    user32.GetClassNameW(info.hwndFocus, name, len(name))
+    return info.hwndFocus, name.value
+
+
+def _insert_text(hwnd: int, text: str) -> bool:
+    """Remplace la sélection (ou insère au curseur), annulable avec Ctrl+Z, sans toucher au presse-papiers."""
+    result = ctypes.c_size_t()
+    return bool(user32.SendMessageTimeoutW(hwnd, EM_REPLACESEL, 1, text.replace("\n", "\r\n"), SMTO_ABORTIFHUNG,
+                                           2000, ctypes.byref(result)))
+
+
 def type_text(text: str) -> bool:
     """Écrit le texte là où est le curseur, dans la fenêtre active. False : Windows l'a refusé (appli lancée en
     administrateur, par exemple)."""
     events = key_events(text)
     if not events:
         return True
+    hwnd, control = _focused_control()
+    if control in DIRECT_INSERT_CLASSES:
+        return _insert_text(hwnd, text)
     inputs = (INPUT * len(events))()
     for slot, (vk, scan, flags) in zip(inputs, events):
         slot.type = INPUT_KEYBOARD
