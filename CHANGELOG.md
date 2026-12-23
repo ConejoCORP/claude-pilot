@@ -3,6 +3,12 @@
 Chaque version publiée avec `uv run python release.py X.Y.Z` reprend la section correspondante :
 c'est ce texte que Claude Pilot affiche quand il propose la mise à jour.
 
+## 1.0.13
+
+- **Dictée réparée dans le Bloc-notes de Windows 11** : la phrase était bien comprise mais s'écrivait en
+  « ssssss ». Le texte s'y insère maintenant directement là où est ton curseur, sans passer par le clavier ni
+  toucher à ton presse-papiers. Rien ne change dans les autres applis.
+
 ## 1.0.12
 
 - **Raccourcis clavier activables ou désactivables** : dans les Réglages, une case « Activé » à côté de chaque
