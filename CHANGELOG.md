@@ -3,6 +3,14 @@
 Chaque version publiée avec `uv run python release.py X.Y.Z` reprend la section correspondante :
 c'est ce texte que Claude Pilot affiche quand il propose la mise à jour.
 
+## 1.0.14
+
+- **Dictée quasi instantanée** : chaque phrase apparaît d'un seul coup, courte ou longue, au lieu de défiler lettre
+  par lettre dans certaines applis. Elle passe par le presse-papiers, qui retrouve juste après ce que tu avais copié.
+- **La barre de dictée ne disparaît plus toute seule** : fini l'arrêt après 20 secondes de silence. Elle reste
+  jusqu'à ce que tu rappuies sur le raccourci ou cliques sur Stop. Pense à l'arrêter : le micro écoute tant qu'elle
+  est là.
+
 ## 1.0.13
 
 - **Dictée réparée dans le Bloc-notes de Windows 11** : la phrase était bien comprise mais s'écrivait en

@@ -183,7 +183,7 @@ class SettingsDialog(QDialog):
         page, form = self._page()
         form.addRow(self._note(
             "Écris à la voix dans n'importe quelle appli : appuie sur le raccourci, parle, et chaque phrase s'écrit là "
-            "où est ton curseur dès que tu marques une pause. Rappuie pour arrêter, ou tais-toi 20 secondes."
+            "où est ton curseur dès que tu marques une pause. Elle continue jusqu'à ce que tu rappuies ou cliques sur Stop."
         ))
         self.dictation = QCheckBox("Activer la dictée partout (en arrière-plan, lancée avec Windows)")
         self.dictation.setChecked(cfg.dictation)

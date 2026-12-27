@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 from . import installinfo, sounds, winapi
 from .audio import Recorder, refresh_devices
 from .config import APP_DIR, DATA_DIR, INSTALL_DIR, Config
+from .paste import Paster
 from .ui import APP_ICON, LevelMeter, glyph_icon
 from .vad import StreamingVAD
 
@@ -42,7 +43,8 @@ PID_FILE = DATA_DIR / installinfo.DICTATION_PIDS[0]
 # Où l'utilisateur a posé la barre, en proportion de l'écran : elle revient au même endroit sur l'écran où il
 # travaille. À part de config.json, que Claude Pilot réécrit en entier avec ses propres réglages.
 SPOT_FILE = DATA_DIR / "dictee_position.json"
-SILENCE_STOP_S = 20.0  # plus personne ne parle : la dictée s'arrête toute seule
+PASTE_GAP_MS = 250  # entre deux collages : l'appli a le temps de lire le premier
+RESTORE_MS = 1500  # après le dernier collage, le presse-papiers retrouve son contenu
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -341,7 +343,9 @@ class Dictation(QObject):
         self.pending = 0  # phrases envoyées au moteur, pas encore écrites
         self.typed = 0
         self.unwritten: list[str] = []
-        self.started = self.last_voice = 0.0
+        self.to_write: list[str] = []  # phrases arrivées juste après un collage
+        self.paster = Paster(int(self.pill.winId()))
+        self.started = 0.0
         self.loudest = -120.0
         self._lock = threading.Lock()
         self.release_timer = QTimer(self)
@@ -350,6 +354,12 @@ class Dictation(QObject):
         self.ticker = QTimer(self)
         self.ticker.setInterval(100)
         self.ticker.timeout.connect(self._tick)
+        self.write_timer = QTimer(self)
+        self.write_timer.setSingleShot(True)
+        self.write_timer.timeout.connect(self._write_waiting)
+        self.restore_timer = QTimer(self)
+        self.restore_timer.setSingleShot(True)
+        self.restore_timer.timeout.connect(self._restore_clipboard)
         self.flushed.connect(self._after_flush)
         self.hotkeys = winapi.HotkeyManager(self.hotkey.emit)
         self.hotkey.connect(lambda _name: self.toggle())
@@ -402,7 +412,7 @@ class Dictation(QObject):
         try:
             refresh_devices()  # Windows a pu changer de micro depuis la dernière dictée
             vad = StreamingVAD()
-            recorder = Recorder(self.cfg.microphone)
+            recorder = Recorder(self.cfg.microphone, rolling=True)
             recorder.on_audio = lambda pcm, start: self._on_audio(recorder, vad, pcm, start)
             recorder.on_boundary = lambda position: [self._submit(recorder, s, e) for s, e in vad.flush(position)]
             self.engine.start()
@@ -412,7 +422,7 @@ class Dictation(QObject):
             self._problem("Dictée impossible", f"micro inaccessible : {exc}")
             return
         self.recorder, self.typed, self.unwritten = recorder, 0, []
-        self.started = self.last_voice = time.monotonic()
+        self.started = time.monotonic()
         self.loudest = -120.0
         self.pill.set_text(self._listening_title(), "Parle : chaque phrase s'écrit là où est ton curseur.")
         self.pill.set_pausable(True)
@@ -445,7 +455,6 @@ class Dictation(QObject):
             return
         if recorder.paused:
             recorder.resume()
-            self.last_voice = time.monotonic()  # les 20 secondes de silence repartent de la reprise
             self.pill.set_paused(False)
             self.pill.set_text(self._listening_title(), self.pill.detail_text)
             self._sound("resume")
@@ -461,8 +470,6 @@ class Dictation(QObject):
     def _on_audio(self, recorder: Recorder, vad: StreamingVAD, pcm: np.ndarray, start: int) -> None:
         for s, e in vad.feed(pcm, start):
             self._submit(recorder, s, e)
-        if vad.last_prob > 0.5:
-            self.last_voice = time.monotonic()
 
     def _submit(self, recorder: Recorder, start: int, end: int) -> None:
         with self._lock:
@@ -473,16 +480,12 @@ class Dictation(QObject):
         recorder = self.recorder
         if recorder is None:
             return
-        if recorder.paused:  # ni silence qui arrête la dictée, ni alerte de micro muet
-            self.last_voice = time.monotonic()
+        if recorder.paused:  # pas d'alerte de micro muet
             return
         self.pill.level.set_db(recorder.level_db)
         self.loudest = max(self.loudest, recorder.level_db)
-        now = time.monotonic()
-        if now - self.started > 4.0 and self.loudest < -80.0:
+        if time.monotonic() - self.started > 4.0 and self.loudest < -80.0:
             self.pill.set_detail("Le micro ne capte rien : choisis-en un autre dans Claude Pilot.")
-        if now - self.last_voice > SILENCE_STOP_S:
-            self.stop()
 
     def _on_engine(self, message: dict, proc) -> None:
         current = proc is self.engine.proc
@@ -506,14 +509,33 @@ class Dictation(QObject):
                 self._problem("Le moteur s'est arrêté", "Relance la dictée avec le raccourci.")
 
     def _write(self, text: str) -> None:
+        self.to_write.append(text)
+        if not self.write_timer.isActive():
+            self._write_waiting()
+
+    def _write_waiting(self) -> None:
+        """Écrit d'un coup les phrases en attente. Celles qui arrivent dans la foulée partent ensemble, juste après."""
+        if not self.to_write:
+            return
+        text = " ".join(self.to_write)
+        self.to_write.clear()
         chunk = text if self.typed == 0 and not self.unwritten else " " + text
-        if winapi.type_text(chunk):
+        written = self.paster.write(chunk)
+        self.write_timer.start(PASTE_GAP_MS)
+        if self.paster.to_restore:
+            self.restore_timer.start(RESTORE_MS)
+        if written:
             self.typed += 1
             self.pill.set_detail(text)
             return
         self.unwritten.append(text)  # fenêtre qui refuse le clavier (appli en administrateur…) : presse-papiers
         QGuiApplication.clipboard().setText(" ".join(self.unwritten))
         self.pill.set_text("Impossible d'écrire dans cette fenêtre", "Texte copié : colle-le avec Ctrl+V.")
+
+    def _restore_clipboard(self) -> None:
+        self.paster.restore()
+        if self.paster.to_restore:  # presse-papiers occupé : on réessaie
+            self.restore_timer.start(RESTORE_MS)
 
     def _after_flush(self) -> None:
         self.flushing = False
@@ -548,6 +570,9 @@ class Dictation(QObject):
         if self.recorder is not None:
             self.recorder.stop()
             self.recorder = None
+        if self.paster.to_restore:
+            time.sleep(PASTE_GAP_MS / 1000)  # un texte tout juste collé a pu ne pas encore être lu
+            self.paster.restore()
         self.engine.release()
         self.hotkeys.stop()
         self.tray.hide()

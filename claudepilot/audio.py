@@ -75,7 +75,9 @@ class Recorder:
         device: str = "",
         on_audio: Callable[[np.ndarray, int], None] | None = None,
         on_boundary: Callable[[int], None] | None = None,
+        rolling: bool = False,
     ):
+        """rolling : seule la dernière minute de son reste en mémoire (dictée, qui peut écouter des heures)."""
         self.device = device
         self.on_audio = on_audio
         self.on_boundary = on_boundary
@@ -84,6 +86,8 @@ class Recorder:
         self._q: queue.Queue = queue.Queue()
         self._buf = np.zeros(SR * 120, dtype=np.int16)
         self._n = 0
+        self._rolling = rolling
+        self._base = 0  # position du premier échantillon encore en mémoire
         self._buf_lock = threading.Lock()
         self._clock_lock = threading.Lock()
         self._anchor_perf: float | None = None
@@ -183,19 +187,25 @@ class Recorder:
     def get(self, start: int, end: int) -> np.ndarray:
         """Audio de la session entre deux positions, en float32."""
         with self._buf_lock:
-            end = min(end, self._n)
-            return self._buf[max(0, start):end].astype(np.float32) / 32768.0
+            start, end = max(start, self._base) - self._base, min(end, self._n) - self._base
+            return self._buf[start:max(start, end)].astype(np.float32) / 32768.0
 
     def _append(self, pcm: np.ndarray) -> int:
         with self._buf_lock:
-            start, end = self._n, self._n + len(pcm)
+            position = self._n
+            start, end = position - self._base, position - self._base + len(pcm)
+            if self._rolling and end > len(self._buf):
+                kept = min(start, SR * 60)
+                self._buf[:kept] = self._buf[start - kept:start].copy()
+                self._base = position - kept
+                start, end = kept, kept + len(pcm)
             if end > len(self._buf):
                 grown = np.zeros(max(end, len(self._buf) * 2), dtype=np.int16)
                 grown[:start] = self._buf[:start]
                 self._buf = grown
             self._buf[start:end] = pcm
-            self._n = end
-            return start
+            self._n = position + len(pcm)
+            return position
 
     def _run(self) -> None:
         try:

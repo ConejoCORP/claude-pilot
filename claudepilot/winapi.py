@@ -74,6 +74,9 @@ class GUITHREADINFO(ctypes.Structure):
 
 user32.GetGUIThreadInfo.argtypes = [wintypes.DWORD, ctypes.POINTER(GUITHREADINFO)]
 user32.GetGUIThreadInfo.restype = wintypes.BOOL
+user32.GetForegroundWindow.restype = wintypes.HWND
+user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+user32.GetAsyncKeyState.restype = ctypes.c_short
 user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 user32.GetClassNameW.restype = ctypes.c_int
 user32.SendMessageTimeoutW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPCWSTR,
@@ -96,6 +99,9 @@ EM_REPLACESEL, SMTO_ABORTIFHUNG = 0x00C2, 0x2
 # Zone de texte du Bloc-notes de Windows 11 : elle mélange les frappes Unicode rapprochées (« sssss » au lieu de la
 # phrase), et les espacer n'y suffit pas. On y insère le texte directement.
 DIRECT_INSERT_CLASSES = {"RichEditD2DPT"}
+# Fenêtres où Ctrl+V ne colle pas toujours (terminaux) ou trop tard (bureau à distance) : le texte y est tapé.
+KEYSTROKE_WINDOWS = {"ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "mintty", "PuTTY", "TscShellContainerClass"}
+VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN = 0x10, 0x12, 0x5B, 0x5C
 
 _MODIFIERS = {
     "ctrl": MOD_CONTROL, "control": MOD_CONTROL, "alt": MOD_ALT,
@@ -252,6 +258,17 @@ def _focused_control() -> tuple[int, str]:
     return info.hwndFocus, name.value
 
 
+def needs_keystrokes() -> bool:
+    """Vrai si le texte doit passer par type_text plutôt que par Ctrl+V : fenêtre à part, ou touche encore enfoncée
+    qui changerait Ctrl+V en un autre raccourci."""
+    if _focused_control()[1] in DIRECT_INSERT_CLASSES:
+        return True
+    name = ctypes.create_unicode_buffer(256)
+    user32.GetClassNameW(user32.GetForegroundWindow(), name, len(name))
+    return name.value in KEYSTROKE_WINDOWS or any(
+        user32.GetAsyncKeyState(vk) < 0 for vk in (VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN))
+
+
 def _insert_text(hwnd: int, text: str) -> bool:
     """Remplace la sélection (ou insère au curseur), annulable avec Ctrl+Z, sans toucher au presse-papiers."""
     result = ctypes.c_size_t()
@@ -268,6 +285,11 @@ def type_text(text: str) -> bool:
     hwnd, control = _focused_control()
     if control in DIRECT_INSERT_CLASSES:
         return _insert_text(hwnd, text)
+    return send_keys(events)
+
+
+def send_keys(events: list[tuple[int, int, int]]) -> bool:
+    """Envoie ces frappes d'un bloc. False : Windows les a refusées."""
     inputs = (INPUT * len(events))()
     for slot, (vk, scan, flags) in zip(inputs, events):
         slot.type = INPUT_KEYBOARD

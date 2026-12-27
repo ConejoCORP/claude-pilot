@@ -173,3 +173,66 @@ def test_pause_au_survol_de_la_barre(tmp_path):
     width = pill.width()  # un texte très long ne déforme pas la barre
     pill.set_text("Impossible d'écrire dans cette fenêtre, vraiment très très longue", "mot " * 200)
     assert pill.width() == width and pill.title.text().endswith("…") and pill.detail.text().startswith("…")
+
+
+def test_texte_colle_d_un_bloc(monkeypatch):
+    from claudepilot.paste import VK_CONTROL, VK_V, Paster
+
+    put, sent, typed = [], [], []
+    monkeypatch.setattr(Paster, "_put", lambda self, text: put.append(text) or True)
+    monkeypatch.setattr(winapi, "send_keys", lambda events: sent.append(events) or True)
+    monkeypatch.setattr(winapi, "type_text", lambda text: typed.append(text) or True)
+    monkeypatch.setattr(winapi, "needs_keystrokes", lambda: False)
+    paster = Paster(0)
+    assert paster.write(" " + "mot " * 500)
+    assert put == ["mot " * 500] and not typed
+    assert len(sent[0]) == 6  # l'espace puis Ctrl+V, quelle que soit la longueur
+    assert [vk for vk, _scan, _flags in sent[0][2:]] == [VK_CONTROL, VK_V, VK_V, VK_CONTROL]
+
+    monkeypatch.setattr(winapi, "needs_keystrokes", lambda: True)  # terminal : tapé, presse-papiers intact
+    assert paster.write("dir") and typed == ["dir"] and len(put) == 1
+    monkeypatch.setattr(winapi, "needs_keystrokes", lambda: False)
+    monkeypatch.setattr(Paster, "_put", lambda self, text: False)  # presse-papiers occupé : tapé aussi
+    assert paster.write(" suite") and typed == ["dir", " suite"]
+
+
+def test_dictee_sans_arret_sur_silence_et_phrases_groupees(monkeypatch):
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QApplication
+
+    from claudepilot import dictation
+
+    d = dictation.Dictation(QApplication.instance() or QApplication([]))
+    d.recorder = SimpleNamespace(paused=False, level_db=-60.0)
+    d.started = time.monotonic() - 3600  # une heure sans parler
+    d._tick()
+    assert d.recorder is not None
+
+    written = []
+    monkeypatch.setattr(d.paster, "write", lambda text: written.append(text) or True)
+    for phrase in ("Un.", "Deux.", "Trois."):
+        d._write(phrase)
+    assert written == ["Un."]  # l'appli lit d'abord le premier collage
+    d._write_waiting()
+    assert written == ["Un.", " Deux. Trois."]
+    d.write_timer.stop()
+    d.recorder = None
+
+
+def test_dictee_longue_memoire_bornee():
+    from claudepilot.audio import SR, Recorder
+
+    recorder = Recorder(rolling=True)
+    size = len(recorder._buf)
+    for second in range(400):
+        assert recorder._append(np.full(SR, second, dtype=np.int16)) == second * SR
+    assert len(recorder._buf) == size and recorder.samples == 400 * SR
+    audio = recorder.get(370 * SR, 395 * SR)  # la plus longue phrase possible
+    assert [round(x * 32768) for x in audio[::SR]] == list(range(370, 395))
+    full = Recorder()
+    for second in range(200):
+        full._append(np.full(SR, second, dtype=np.int16))
+    assert round(full.get(5 * SR, 6 * SR)[0] * 32768) == 5  # un retour garde tout
